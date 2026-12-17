@@ -1,1 +1,1 @@
-<resources><string name="overlay_description">鎖定畫面七彩手電筒圖示。可選擇啟用亮屏鎖定時音量增加鍵長按 3 秒切換閃光燈。按鍵不攔截、不記錄輸入內容、不讀取視窗內容、不擷取畫面、不模擬觸控、不解除安全鎖。</string></resources>
+<resources><string name="overlay_description">獨立顯示鎖屏七彩手電筒圖示。可選用亮屏及熄屏音量增加鍵長按 3 秒切換閃光燈，熄屏需裝置傳送按鍵事件。按鍵不攔截、不記錄輸入內容、不讀取視窗內容、不擷取畫面、不模擬觸控、不解除安全鎖。</string></resources>

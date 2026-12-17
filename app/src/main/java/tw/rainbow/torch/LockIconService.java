@@ -20,15 +20,6 @@ public class LockIconService extends AccessibilityService {
     private boolean volumeHeld, volumeFired, torchPending, torchRegistered, torchOwned;
     private long volumeDownTime;
     private boolean startedWithScreenOff;
-    private int lastTraceRepeat=-1;
-    private void trace(String msg){
-        if(prefs==null)return;
-        String old=prefs.getString("volume_trace","");
-        String line=SystemClock.elapsedRealtime()+" ms | "+msg;
-        String next=old.isEmpty()?line:old+"\n"+line;
-        if(next.length()>3500){int cut=next.indexOf('\n',next.length()-3500);if(cut>=0)next=next.substring(cut+1);}
-        prefs.edit().putString("volume_trace",next).apply();
-    }
     private CameraManager shortcutCamera;
     private String shortcutCameraId;
     private final Runnable longPress=()->{
@@ -53,8 +44,8 @@ public class LockIconService extends AccessibilityService {
             if(id.equals(shortcutCameraId)&&torchPending){volumeStatus("閃光燈不可用，可能正在使用相機");endTorchQuery();}
         }
     };
-    private boolean keyAllowed(){return prefs!=null&&prefs.getBoolean("volume_shortcut",false)&&kg!=null&&kg.isKeyguardLocked()&&pm!=null&&(pm.isInteractive()||prefs.getBoolean("volume_screen_off",false))&&!credentialScreen;}
-    private void volumeStatus(String text){if(prefs!=null){prefs.edit().putString("volume_status",text).apply();trace(text);}}
+    private boolean keyAllowed(){return prefs!=null&&prefs.getBoolean("volume_shortcut",false)&&kg!=null&&kg.isKeyguardLocked()&&pm!=null&&(pm.isInteractive()||prefs.getBoolean("volume_screen_off",false))&&!credentialScreen&&(!prefs.getBoolean("volume_hybrid",true)||!pm.isInteractive());}
+    private void volumeStatus(String text){if(prefs!=null)prefs.edit().putString("volume_status",text).apply();}
     private void cancelVolume(){volumeHeld=false;volumeFired=false;volumeDownTime=0;startedWithScreenOff=false;h.removeCallbacks(longPress);}
     private void fireVolume(){
         if(volumeFired||!keyAllowed())return;
@@ -73,14 +64,6 @@ public class LockIconService extends AccessibilityService {
         if(event.getKeyCode()!=KeyEvent.KEYCODE_VOLUME_UP){
             if(event.getAction()==KeyEvent.ACTION_DOWN)cancelVolume();
             return false;
-        }
-        if(prefs!=null&&prefs.getBoolean("volume_shortcut",false)&&pm!=null&&kg!=null&&(kg.isKeyguardLocked()||volumeHeld)){
-            int repeat=event.getRepeatCount();
-            long held=event.getEventTime()-event.getDownTime();
-            if(event.getAction()==KeyEvent.ACTION_UP||repeat==0||(held>=3000&&lastTraceRepeat<0)){
-                trace((event.getAction()==KeyEvent.ACTION_UP?"UP":"DOWN")+" repeat="+repeat+" 持續="+held+"ms 到達延遲="+(SystemClock.uptimeMillis()-event.getEventTime())+"ms "+(pm.isInteractive()?"亮屏":"熄屏")+" allowed="+keyAllowed()+" canceled="+event.isCanceled());
-                lastTraceRepeat=repeat==0?-1:repeat;
-            }
         }
         if(event.getAction()==KeyEvent.ACTION_UP){
             if(volumeHeld&&event.getDownTime()==volumeDownTime&&!event.isCanceled()&&!volumeFired&&event.getEventTime()-volumeDownTime>=3000&&keyAllowed())fireVolume();
@@ -124,10 +107,10 @@ public class LockIconService extends AccessibilityService {
         if(Intent.ACTION_SCREEN_OFF.equals(a)){cancelVolume();credentialScreen=false;hide();h.removeCallbacks(tick);}
         else {if(Intent.ACTION_USER_PRESENT.equals(a))cancelVolume();credentialScreen=false;kick();}
     }};
-    private final SharedPreferences.OnSharedPreferenceChangeListener listener=(p,k)->{if("volume_shortcut".equals(k)||"volume_screen_off".equals(k)){cancelVolume();configureKeys();}if(!"volume_status".equals(k)&&!"volume_trace".equals(k))kick();};
+    private final SharedPreferences.OnSharedPreferenceChangeListener listener=(p,k)->{if("volume_shortcut".equals(k)||"volume_screen_off".equals(k)||"volume_hybrid".equals(k)){cancelVolume();configureKeys();}if(!"volume_status".equals(k))kick();};
     @Override protected void onServiceConnected(){
         super.onServiceConnected();wm=getSystemService(WindowManager.class);kg=getSystemService(KeyguardManager.class);pm=getSystemService(PowerManager.class);prefs=getSharedPreferences("lock_icon",MODE_PRIVATE);
-        prefs.registerOnSharedPreferenceChangeListener(listener);configureKeys();trace("無障礙服務已連接；音量開關="+prefs.getBoolean("volume_shortcut",false)+" 熄屏開關="+prefs.getBoolean("volume_screen_off",false));
+        prefs.registerOnSharedPreferenceChangeListener(listener);configureKeys();
         IntentFilter f=new IntentFilter();f.addAction(Intent.ACTION_SCREEN_ON);f.addAction(Intent.ACTION_SCREEN_OFF);f.addAction(Intent.ACTION_USER_PRESENT);f.addAction(Intent.ACTION_CONFIGURATION_CHANGED);
         if(Build.VERSION.SDK_INT>=33)registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(receiver,f);registered=true;kick();
     }

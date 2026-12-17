@@ -45,7 +45,7 @@ public class LockIconService extends AccessibilityService {
         try {
             android.graphics.Rect bounds=Build.VERSION.SDK_INT>=30?wm.getCurrentWindowMetrics().getBounds():new android.graphics.Rect(0,0,getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels);
             boolean inner=bounds.width()/getResources().getDisplayMetrics().density>=600;
-            String p=inner?"in_":"out_";int size=dp(prefs.getInt(p+"size",56)), x=dp(prefs.getInt(p+"x",26)), y=dp(prefs.getInt(p+"y",27));
+            String p=inner?"in_":"out_";int size=dp(prefs.getInt(p+"size",inner?68:60)), x=dp(prefs.getInt(p+"x",inner?45:24)), y=dp(prefs.getInt(p+"y",inner?40:32));
             if(icon!=null&&size==lastSize&&x==lastX&&y==lastY&&bounds.width()==lastWidth&&bounds.height()==lastHeight)return;
             WindowManager.LayoutParams lp=new WindowManager.LayoutParams(size,size,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE|WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);

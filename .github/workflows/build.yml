@@ -1,4 +1,4 @@
-name: Build RainbowTorch TEST02
+name: Build RainbowTorch TEST03
 on: [workflow_dispatch, push]
 jobs:
   build:
@@ -23,9 +23,35 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Restore fixed APK signing key
+        id: signing
+        env:
+          RAINBOWTORCH_KEY: ${{ secrets.RAINBOWTORCH_KEYSTORE_B64 }}
+        shell: bash
+        run: |
+          if [ -z "$RAINBOWTORCH_KEY" ]; then
+            echo "Signing key not configured; compile check only, no APK published."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          umask 077
+          mkdir -p "$HOME/.android"
+          printf '%s' "$RAINBOWTORCH_KEY" | base64 --decode > "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
+          echo "ready=true" >> "$GITHUB_OUTPUT"
       - run: gradle --no-daemon :app:assembleDebug
-      - run: cp app/build/outputs/apk/debug/app-debug.apk RainbowTorch-TEST02.apk
+      - name: Verify APK signature and prepare download
+        if: steps.signing.outputs.ready == 'true'
+        shell: bash
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK"
+          cp "$APK" RainbowTorch-TEST03.apk
       - uses: actions/upload-artifact@v4
+        if: steps.signing.outputs.ready == 'true'
         with:
-          name: RainbowTorch-TEST02
-          path: RainbowTorch-TEST02.apk
+          name: RainbowTorch-TEST03
+          path: RainbowTorch-TEST03.apk
+      - name: Remove local signing key
+        if: always()
+        run: rm -f "$HOME/.android/debug.keystore"

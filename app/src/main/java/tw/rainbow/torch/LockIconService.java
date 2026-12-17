@@ -1,6 +1,9 @@
 package tw.rainbow.torch;
 
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CameraCharacteristics;
 import android.app.KeyguardManager;
 import android.content.*;
 import android.content.res.Configuration;
@@ -14,17 +17,87 @@ public class LockIconService extends AccessibilityService {
     private final Handler h=new Handler(Looper.getMainLooper());
     private WindowManager wm; private KeyguardManager kg; private PowerManager pm;
     private SharedPreferences prefs; private ImageView icon; private boolean registered, credentialScreen;
+    private boolean volumeHeld, volumeFired, torchPending, torchRegistered, torchOwned;
+    private CameraManager shortcutCamera;
+    private String shortcutCameraId;
+    private final Runnable longPress=()->{
+        if(volumeHeld&&!volumeFired&&keyAllowed()){
+            volumeFired=true;
+            volumeStatus("已偵測音量＋長按 3 秒");
+            toggleShortcutTorch();
+        }
+    };
+    private final Runnable torchTimeout=()->{volumeStatus("無法取得閃光燈狀態");endTorchQuery();};
+    private final CameraManager.TorchCallback shortcutCallback=new CameraManager.TorchCallback(){
+        @Override public void onTorchModeChanged(String id,boolean enabled){
+            if(!id.equals(shortcutCameraId))return;
+            if(torchPending){
+                torchPending=false;h.removeCallbacks(torchTimeout);
+                try{
+                    if(!keyAllowed()){volumeStatus("已離開鎖定畫面");return;}
+                    shortcutCamera.setTorchMode(id,!enabled);
+                    torchOwned=!enabled;
+                    volumeStatus(enabled?"已送出關燈指令":"已送出亮燈指令");
+                }catch(Exception e){volumeStatus("亮燈受限："+e.getClass().getSimpleName());}
+                finally{endTorchQuery();}
+            }
+        }
+        @Override public void onTorchModeUnavailable(String id){
+            if(id.equals(shortcutCameraId)&&torchPending){volumeStatus("閃光燈不可用，可能正在使用相機");endTorchQuery();}
+        }
+    };
+    private boolean keyAllowed(){return prefs!=null&&prefs.getBoolean("volume_shortcut",false)&&kg!=null&&kg.isKeyguardLocked()&&pm!=null&&pm.isInteractive()&&!credentialScreen;}
+    private void volumeStatus(String text){if(prefs!=null)prefs.edit().putString("volume_status",text).apply();}
+    private void cancelVolume(){volumeHeld=false;volumeFired=false;h.removeCallbacks(longPress);}
+    private void configureKeys(){
+        AccessibilityServiceInfo info=getServiceInfo();if(info==null||prefs==null)return;
+        int flags=info.flags;
+        if(prefs.getBoolean("volume_shortcut",false)) flags|=AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS;
+        else{flags&=~AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS;cancelVolume();}
+        if(flags!=info.flags){info.flags=flags;setServiceInfo(info);}
+    }
+    @Override protected boolean onKeyEvent(KeyEvent event){
+        if(event.getKeyCode()!=KeyEvent.KEYCODE_VOLUME_UP){
+            if(event.getAction()==KeyEvent.ACTION_DOWN)cancelVolume();
+            return false;
+        }
+        if(event.getAction()==KeyEvent.ACTION_UP){cancelVolume();return false;}
+        if(!keyAllowed()){cancelVolume();return false;}
+        if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0){
+            cancelVolume();volumeHeld=true;volumeStatus("已收到音量＋按下");h.postDelayed(longPress,3000);
+        }
+        return false;
+    }
+    private void toggleShortcutTorch(){
+        if(torchPending)return;
+        if(checkSelfPermission(android.Manifest.permission.CAMERA)!=android.content.pm.PackageManager.PERMISSION_GRANTED){volumeStatus("請先授予相機權限");return;}
+        try{
+            shortcutCamera=getSystemService(CameraManager.class);
+            if(shortcutCameraId==null)for(String id:shortcutCamera.getCameraIdList()){
+                CameraCharacteristics c=shortcutCamera.getCameraCharacteristics(id);
+                if(Boolean.TRUE.equals(c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE))&&Integer.valueOf(CameraCharacteristics.LENS_FACING_BACK).equals(c.get(CameraCharacteristics.LENS_FACING))){shortcutCameraId=id;break;}
+            }
+            if(shortcutCameraId==null){volumeStatus("找不到閃光燈");return;}
+            torchPending=true;
+            shortcutCamera.registerTorchCallback(shortcutCallback,h);torchRegistered=true;
+            h.postDelayed(torchTimeout,2500);
+        }catch(Exception e){volumeStatus("無法啟動："+e.getClass().getSimpleName());endTorchQuery();}
+    }
+    private void endTorchQuery(){
+        torchPending=false;h.removeCallbacks(torchTimeout);
+        if(torchRegistered){try{shortcutCamera.unregisterTorchCallback(shortcutCallback);}catch(Exception ignored){}torchRegistered=false;}
+    }
     private int lastSize=-1,lastX=-1,lastY=-1,lastWidth=-1,lastHeight=-1;
     private final Runnable tick=new Runnable(){public void run(){refresh();if(pm!=null&&pm.isInteractive())h.postDelayed(this,kg!=null&&kg.isKeyguardLocked()?500:1500);}};
     private final BroadcastReceiver receiver=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){
         String a=i.getAction();
-        if(Intent.ACTION_SCREEN_OFF.equals(a)){credentialScreen=false;hide();h.removeCallbacks(tick);}
-        else {credentialScreen=false;kick();}
+        if(Intent.ACTION_SCREEN_OFF.equals(a)){cancelVolume();credentialScreen=false;hide();h.removeCallbacks(tick);}
+        else {if(Intent.ACTION_USER_PRESENT.equals(a))cancelVolume();credentialScreen=false;kick();}
     }};
-    private final SharedPreferences.OnSharedPreferenceChangeListener listener=(p,k)->kick();
+    private final SharedPreferences.OnSharedPreferenceChangeListener listener=(p,k)->{if("volume_shortcut".equals(k))configureKeys();if(!"volume_status".equals(k))kick();};
     @Override protected void onServiceConnected(){
         super.onServiceConnected();wm=getSystemService(WindowManager.class);kg=getSystemService(KeyguardManager.class);pm=getSystemService(PowerManager.class);prefs=getSharedPreferences("lock_icon",MODE_PRIVATE);
-        prefs.registerOnSharedPreferenceChangeListener(listener);
+        prefs.registerOnSharedPreferenceChangeListener(listener);configureKeys();
         IntentFilter f=new IntentFilter();f.addAction(Intent.ACTION_SCREEN_ON);f.addAction(Intent.ACTION_SCREEN_OFF);f.addAction(Intent.ACTION_USER_PRESENT);f.addAction(Intent.ACTION_CONFIGURATION_CHANGED);
         if(Build.VERSION.SDK_INT>=33)registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(receiver,f);registered=true;kick();
     }
@@ -59,6 +132,6 @@ public class LockIconService extends AccessibilityService {
     private void hide(){if(icon!=null){try{wm.removeViewImmediate(icon);}catch(RuntimeException ignored){}icon=null;}}
     @Override public void onInterrupt(){hide();}
     @Override public boolean onUnbind(Intent i){cleanup();return super.onUnbind(i);}
-    private void cleanup(){h.removeCallbacksAndMessages(null);hide();if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(listener);if(registered){unregisterReceiver(receiver);registered=false;}}
+    private void cleanup(){cancelVolume();endTorchQuery();if(torchOwned&&shortcutCamera!=null&&shortcutCameraId!=null){try{shortcutCamera.setTorchMode(shortcutCameraId,false);}catch(Exception ignored){}torchOwned=false;}h.removeCallbacksAndMessages(null);hide();if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(listener);if(registered){unregisterReceiver(receiver);registered=false;}}
     @Override public void onDestroy(){cleanup();super.onDestroy();}
 }

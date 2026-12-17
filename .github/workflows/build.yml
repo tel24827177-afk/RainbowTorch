@@ -1,4 +1,4 @@
-name: Build RainbowTorch TEST03
+name: Build RainbowTorch TEST04
 on: [workflow_dispatch, push]
 jobs:
   build:
@@ -46,12 +46,12 @@ jobs:
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK"
-          cp "$APK" RainbowTorch-TEST03.apk
+          cp "$APK" RainbowTorch-TEST04.apk
       - uses: actions/upload-artifact@v4
         if: steps.signing.outputs.ready == 'true'
         with:
-          name: RainbowTorch-TEST03
-          path: RainbowTorch-TEST03.apk
+          name: RainbowTorch-TEST04
+          path: RainbowTorch-TEST04.apk
       - name: Remove local signing key
         if: always()
         run: rm -f "$HOME/.android/debug.keystore"

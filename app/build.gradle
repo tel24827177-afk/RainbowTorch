@@ -6,8 +6,8 @@ android {
         applicationId 'tw.rainbow.torch'
         minSdk 27
         targetSdk 35
-        versionCode 3
-        versionName '1.0-TEST03'
+        versionCode 4
+        versionName '1.0-TEST04'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

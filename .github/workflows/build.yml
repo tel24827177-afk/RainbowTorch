@@ -1,4 +1,4 @@
-name: Build RainbowTorch TEST04
+name: Build RainbowTorch TEST04-FIX1
 on: [workflow_dispatch, push]
 jobs:
   build:
@@ -23,35 +23,50 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Restore fixed APK signing key
-        id: signing
+      - name: Restore dedicated signing key
         env:
           RAINBOWTORCH_KEY: ${{ secrets.RAINBOWTORCH_KEYSTORE_B64 }}
         shell: bash
         run: |
-          if [ -z "$RAINBOWTORCH_KEY" ]; then
-            echo "Signing key not configured; compile check only, no APK published."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+          test -n "$RAINBOWTORCH_KEY"
           umask 077
-          mkdir -p "$HOME/.android"
-          printf '%s' "$RAINBOWTORCH_KEY" | base64 --decode > "$HOME/.android/debug.keystore"
-          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
-          echo "ready=true" >> "$GITHUB_OUTPUT"
+          printf '%s' "$RAINBOWTORCH_KEY" | base64 --decode > "$RUNNER_TEMP/rainbowtorch-signing.jks"
+          keytool -exportcert -keystore "$RUNNER_TEMP/rainbowtorch-signing.jks" -storepass android -alias androiddebugkey > "$RUNNER_TEMP/rainbowtorch-cert.der"
+          EXPECTED="$(sha256sum "$RUNNER_TEMP/rainbowtorch-cert.der" | cut -d ' ' -f 1)"
+          echo "Dedicated signing certificate SHA-256: $EXPECTED"
+          echo "EXPECTED_CERT=$EXPECTED" >> "$GITHUB_ENV"
       - run: gradle --no-daemon :app:assembleDebug
-      - name: Verify APK signature and prepare download
-        if: steps.signing.outputs.ready == 'true'
+      - name: Explicitly sign and verify against restored key
+        id: verify
         shell: bash
         run: |
+          SIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           APK=app/build/outputs/apk/debug/app-debug.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK"
-          cp "$APK" RainbowTorch-TEST04.apk
+          "$SIGNER" sign --ks "$RUNNER_TEMP/rainbowtorch-signing.jks" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out RainbowTorch-TEST04-FIX1.apk "$APK"
+          "$SIGNER" verify --verbose --print-certs RainbowTorch-TEST04-FIX1.apk > "$RUNNER_TEMP/verify.txt"
+          cat "$RUNNER_TEMP/verify.txt"
+          ACTUAL="$(awk -F ': ' '/Signer #1 certificate SHA-256 digest:/ {print $2}' "$RUNNER_TEMP/verify.txt")"
+          if [ "$ACTUAL" != "$EXPECTED_CERT" ]; then
+            echo "::error::APK certificate does not match dedicated signing key"
+            exit 1
+          fi
+          if [ "$ACTUAL" = "074fe99f96bcede1999a474f84d286ae908fe6d6b2f2167f1e0a59ca5bcaa31d" ]; then
+            echo "compatible=true" >> "$GITHUB_OUTPUT"
+            echo "TEST03 certificate matches"
+          else
+            echo "compatible=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Dedicated key differs from published TEST03. This APK cannot be offered as an in-place TEST03 update."
+          fi
       - uses: actions/upload-artifact@v4
-        if: steps.signing.outputs.ready == 'true'
+        if: steps.verify.outputs.compatible == 'true'
         with:
-          name: RainbowTorch-TEST04
-          path: RainbowTorch-TEST04.apk
-      - name: Remove local signing key
+          name: RainbowTorch-TEST04-FIX1-compatible-update
+          path: RainbowTorch-TEST04-FIX1.apk
+      - name: Report incompatible legacy signing
+        if: steps.verify.outputs.compatible == 'false'
+        run: |
+          echo "::error::Existing TEST03 signing key is not the dedicated key. No incompatible update published."
+          exit 1
+      - name: Remove temporary signing files
         if: always()
-        run: rm -f "$HOME/.android/debug.keystore"
+        run: rm -f "$RUNNER_TEMP/rainbowtorch-signing.jks" "$RUNNER_TEMP/rainbowtorch-cert.der"

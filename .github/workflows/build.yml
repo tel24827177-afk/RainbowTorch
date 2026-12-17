@@ -1,4 +1,4 @@
-name: Build RainbowTorch TEST06
+name: Build RainbowTorch TEST07
 on: [workflow_dispatch, push]
 jobs:
   build:
@@ -43,8 +43,8 @@ jobs:
         run: |
           SIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           APK=app/build/outputs/apk/debug/app-debug.apk
-          "$SIGNER" sign --ks "$RUNNER_TEMP/rainbowtorch-signing.jks" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out RainbowTorch-TEST06.apk "$APK"
-          "$SIGNER" verify --verbose --print-certs RainbowTorch-TEST06.apk > "$RUNNER_TEMP/verify.txt"
+          "$SIGNER" sign --ks "$RUNNER_TEMP/rainbowtorch-signing.jks" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out RainbowTorch-TEST07.apk "$APK"
+          "$SIGNER" verify --verbose --print-certs RainbowTorch-TEST07.apk > "$RUNNER_TEMP/verify.txt"
           cat "$RUNNER_TEMP/verify.txt"
           ACTUAL="$(awk -F ': ' '/Signer #1 certificate SHA-256 digest:/ {print $2}' "$RUNNER_TEMP/verify.txt")"
           if [ "$ACTUAL" != "$EXPECTED_CERT" ]; then
@@ -55,8 +55,8 @@ jobs:
           echo "Same pinned certificate as TEST04-FIX2; versionCode increased."
       - uses: actions/upload-artifact@v4
         with:
-          name: RainbowTorch-TEST06
-          path: RainbowTorch-TEST06.apk
+          name: RainbowTorch-TEST07
+          path: RainbowTorch-TEST07.apk
       - name: Remove temporary signing files
         if: always()
         run: rm -f "$RUNNER_TEMP/rainbowtorch-signing.jks" "$RUNNER_TEMP/rainbowtorch-cert.der"

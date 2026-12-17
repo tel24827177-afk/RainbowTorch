@@ -20,7 +20,7 @@ public class OverlaySettingsActivity extends Activity {
         prefs=getSharedPreferences("lock_icon",MODE_PRIVATE);
         ScrollView scroll=new ScrollView(this);
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(20),dp(38),dp(20),dp(24));scroll.addView(root);setContentView(scroll);
-        TextView title=new TextView(this);title.setText("七彩手電筒 • TEST06");title.setTextSize(24);title.setTextColor(Color.rgb(41,47,77));root.addView(title);
+        TextView title=new TextView(this);title.setText("七彩手電筒 • TEST07");title.setTextSize(24);title.setTextColor(Color.rgb(41,47,77));root.addView(title);
         TextView info=new TextView(this);info.setText("鎖屏左下角請選三星原廠手電筒。七彩圖示只改外觀，滑動由原廠處理，不需解鎖。");info.setTextSize(15);info.setPadding(0,dp(12),0,dp(12));root.addView(info);
         Switch sw=new Switch(this);sw.setText("顯示鎖屏七彩手電筒圖示");sw.setChecked(prefs.getBoolean("enabled",false));root.addView(sw);sw.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("enabled",on).apply());
         TextView overlayHint=new TextView(this);overlayHint.setText("開啟：顯示七彩圖示；關閉：恢復三星原廠白色圖示。與音量鍵控制互相獨立。");overlayHint.setPadding(0,dp(6),0,dp(8));root.addView(overlayHint);
@@ -33,8 +33,11 @@ public class OverlaySettingsActivity extends Activity {
         });
         Switch offSwitch=new Switch(this);offSwitch.setText("允許完全熄屏時長按音量＋");offSwitch.setChecked(prefs.getBoolean("volume_screen_off",false));root.addView(offSwitch);
         offSwitch.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("volume_screen_off",on).apply());
+        Switch fastSwitch=new Switch(this);fastSwitch.setText("熄屏按住滿 3 秒立即切換（實驗）");fastSwitch.setChecked(prefs.getBoolean("volume_off_fast",false));root.addView(fastSwitch);
+        fastSwitch.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("volume_off_fast",on).apply());
+        TextView modeHint=new TextView(this);modeHint.setText("預設關閉，沿用 TEST05 熄屏長按後放開的穩定方式。開啟後嘗試按住即切換；若失敗，放開時補救。");modeHint.setPadding(0,dp(6),0,dp(8));root.addView(modeHint);
         Button clearStatus=new Button(this);clearStatus.setText("重設按鍵測試紀錄");clearStatus.setOnClickListener(v->{prefs.edit().remove("volume_status").apply();updateStatus();});root.addView(clearStatus);
-        TextView keyHint=new TextView(this);keyHint.setText("先開啟音量鍵主開關及熄屏選項。按住音量＋滿 3 秒即嘗試切換，不必先放開；再放開並重新長按可反向切換。熄屏時短暫維持 CPU 計時，不點亮螢幕。若系統延遲傳送按鍵事件，仍可能在放開時切換。音量仍由系統處理。");keyHint.setPadding(0,dp(8),0,dp(8));root.addView(keyHint);
+        TextView keyHint=new TextView(this);keyHint.setText("先開啟音量鍵主開關及熄屏選項。先用穩定模式測試熄屏長按 3 秒後放開，再選擇實驗模式測試按住即亮。音量鍵不攔截。");keyHint.setPadding(0,dp(8),0,dp(8));root.addView(keyHint);
         keyStatus=new TextView(this);root.addView(keyStatus);
         TextView hint=new TextView(this);hint.setText("外螢幕與內螢幕分別校正（單位 dp）");hint.setPadding(0,dp(12),0,dp(8));root.addView(hint);
         RadioGroup rg=new RadioGroup(this);rg.setOrientation(RadioGroup.HORIZONTAL);RadioButton outer=new RadioButton(this);outer.setText("外螢幕");outer.setId(View.generateViewId());rg.addView(outer);RadioButton in=new RadioButton(this);in.setText("內螢幕");in.setId(View.generateViewId());rg.addView(in);root.addView(rg);
